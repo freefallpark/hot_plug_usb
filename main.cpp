@@ -47,6 +47,8 @@ class UsbConnectionNotifier {
       quit_ = true;
       cnx_mgr_thread_.join();
     }
+    vendor_id_ = 0;
+    product_id_ = 0;
   }
 
  private:
@@ -71,12 +73,15 @@ class UsbConnectionNotifier {
     }
 
     // Hot plug logic: Connect or disconnect upon 'add' or 'remove' action
-    pollfd items[1];
-    items[0].fd = udev_monitor_get_fd(udev_mon);
-    items[0].events = POLLIN;
-    items[0].revents = 0;
     while (!g_quit) {
-      if (poll(items, 1, 1000) > 0 ) {
+      pollfd items[1];
+      items[0].fd = udev_monitor_get_fd(udev_mon);
+      items[0].events = POLLIN;
+      items[0].revents = 0;
+      auto ret = poll(items, 1, 1000);
+      if (items[0].revents & POLLIN && ret > 0) {
+        // TODO(pkyle): sometimes, on 'add' the device is added, removed, then added again. It would
+        //  be nice to get rid of this 'bouncing'. Not sure how critical it is.
         udev_device* dev = udev_monitor_receive_device(udev_mon);
         if (!dev) {
           break;
@@ -125,6 +130,7 @@ int main() {
   constexpr uint32_t kAmfiProductId = 0x0d12;
   signal(SIGINT, SignalHandler);
   signal(SIGTERM, SignalHandler);
+
   class AmfiHubConnectionCallbacksImpl : public UsbConnectionCallbacks {
    public:
     ~AmfiHubConnectionCallbacksImpl() override = default;
